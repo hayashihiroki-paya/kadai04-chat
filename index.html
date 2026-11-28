@@ -18,45 +18,59 @@
 <body>
 
     <div id="wrapper">
-        <!-- <img id="logo" src="./img/logo_square.png" alt="titleLogo"> -->
-        <div id="mainWindow" class="mainWindow">
-            <div class="userInterfaceWindow">
+        <main id="mainWindow" class="mainWindow">
+            <!-- 匿名認証後のルーム作成と、相手へ送る共有URLを表示します。 -->
+            <section class="roomPanel" aria-label="ルーム情報">
+                <div class="roomActions">
+                    <div>
+                        <p id="authStatus" class="authStatus" aria-live="polite">匿名認証中...</p>
+                        <p id="roomStatus" class="roomStatus" data-state="info" role="status" aria-live="polite">
+                            Firebaseに接続しています。
+                        </p>
+                    </div>
+                    <button id="createRoomButton" type="button" hidden>対戦ルームを作成</button>
+                </div>
+                <div id="roomShare" class="roomShare" hidden>
+                    <label for="roomLink">共有URL</label>
+                    <input id="roomLink" type="url" readonly>
+                    <button id="copyRoomLinkButton" type="button">URLをコピー</button>
+                </div>
+            </section>
+
+            <!-- players配列の順番に先手・後手とスコアを表示します。 -->
+            <section class="userInterfaceWindow" aria-label="対戦状況">
                 <div id="common" class="userInterfaceBox">
-                    <p>リセットボタンです！クリック注意</p>
-                    <button id="resetButton">リセットする</button>
+                    <p>盤面を最初からやり直します</p>
+                    <button id="resetButton" type="button" disabled>リセット</button>
                 </div>
                 <div id="user01" class="userInterfaceBox">
-                    <input type="text" value="プレイヤー１">
-                    <button class="entryButton">着席</button>
-                    <button class="exitButton">離席</button>
-                    <p class="playerName"></p>
-                    <p><span class="playerScore"></span>点</p>
+                    <h2>先手</h2>
+                    <p class="playerName">参加待ち</p>
+                    <p><span class="playerScore">0</span> 点</p>
                 </div>
                 <div id="user02" class="userInterfaceBox">
-                    <input type="text" value="プレイヤー２">
-                    <button class="entryButton">着席</button>
-                    <button class="exitButton">離席</button>
-                    <p class="playerName"></p>
-                    <p><span class="playerScore"></span>点</p>
+                    <h2>後手</h2>
+                    <p class="playerName">参加待ち</p>
+                    <p><span class="playerScore">0</span> 点</p>
                 </div>
                 <div id="other" class="userInterfaceBox">
-                    <p>現在の操作プレイヤー</p>
-                    <p class="currentPlayerName"></p>
+                    <h2>現在の手番</h2>
+                    <p class="currentPlayerName">ルームに参加すると対戦できます</p>
                 </div>
-            </div>
-            <div id="gameMainWindow" class="gameMainWindow">
-                <p>遊び方：１本ずつ交互に線を引いていき、正方形を作ったときのプレイヤーに得点が入ります</p>
-                <p>正方形が完成したときは続けて線を引くことができます</p>
-                <p>※動作がおかしい時はリセットボタンを押してからページを読み込みなおしてください・・・</p>
+            </section>
+
+            <section id="gameMainWindow" class="gameMainWindow" aria-label="ドットアンドボックス">
+                <p>遊び方：交互に線を引き、正方形を完成させたプレイヤーに得点が入ります。</p>
+                <p>正方形を完成させた場合は、続けて線を引けます。</p>
+                <p class="gameHint">ルーム作成後、表示されたURLを相手に共有してください。</p>
                 <div id="blockSpace" class="blockSpace"></div>
-                <div id="barHorizontalGroup"></div>
-                <div id="barVerticalGroup"></div>
-                <div id="popupWindow">
+                <div id="popupWindow" role="dialog" aria-live="polite" aria-modal="true">
                     <p>ゲーム終了！</p>
-                    <p>勝者【<span class="winnersName"></span>】！！！</p>
+                    <p>勝者：<span class="winnersName"></span></p>
+                    <button id="playAgainButton" type="button">もう一度遊ぶ</button>
                 </div>
-            </div>
-        </div>
+            </section>
+        </main>
     </div>
     <script type="module" src="./js/main.js"></script>
 </body>
