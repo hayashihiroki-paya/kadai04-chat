@@ -1,7 +1,7 @@
 // -----------------------------
 // firebase読み込み設定
 // -----------------------------
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {
     getFirestore,
     collection,
@@ -13,9 +13,9 @@ import {
     onSnapshot,
     query,
     orderBy,
-} from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 const firebaseConfig = {
-    apiKey: "",
+    apiKey: "AIzaSyCM34NPzB9CDQdTFKdgabjVHD8V-dxDfhw",
     authDomain: "dot-and-box-acde5.firebaseapp.com",
     projectId: "dot-and-box-acde5",
     storageBucket: "dot-and-box-acde5.firebasestorage.app",
