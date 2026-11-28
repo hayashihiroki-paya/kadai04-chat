@@ -35,10 +35,14 @@ const blockCount = gridRows * gridCols;
 const horizontalLineCount = (gridCols + 1) * gridRows;
 const verticalLineCount = gridCols * (gridRows + 1);
 
-const blockSize = 170;
-const barHThick = 20;
-const barVThick = 20;
-const margin = 20;
+// 広い画面では従来の寸法を保ち、小さい画面では盤面幅に合わせて縮小します。
+const desktopBlockSize = 170;
+const desktopBarThickness = 20;
+const desktopMargin = 20;
+const compactBreakpoint = 700;
+const compactMargin = 10;
+const compactMinimumBlockSize = 36;
+const compactTouchTargetSize = 44;
 
 let currentUid = null;
 let roomId = new URLSearchParams(window.location.search).get("room")?.trim() ?? "";
@@ -432,27 +436,81 @@ async function resetRoom() {
     }
 }
 
+function getBoardMetrics() {
+    const gameWindow = document.getElementById("gameMainWindow");
+    const windowStyle = window.getComputedStyle(gameWindow);
+    const horizontalPadding = Number.parseFloat(windowStyle.paddingLeft)
+        + Number.parseFloat(windowStyle.paddingRight);
+    // clientWidthには左右paddingが含まれるため、それを除いて盤面に使える幅を求めます。
+    const availableWidth = gameWindow.clientWidth - horizontalPadding;
+    const isCompact = window.matchMedia(`(max-width: ${compactBreakpoint}px)`).matches;
+    const margin = isCompact ? compactMargin : desktopMargin;
+    // タップ領域を盤面の外周に確保し、外端の線もスクロールなしで押せるようにします。
+    const reservedTouchWidth = isCompact ? compactTouchTargetSize : 0;
+    const maxBlockSize = Math.floor(
+        (availableWidth - margin * (gridRows + 1) - reservedTouchWidth) / gridRows,
+    );
+    const blockSize = Math.max(
+        isCompact ? compactMinimumBlockSize : 80,
+        Math.min(desktopBlockSize, maxBlockSize),
+    );
+    const touchTargetSize = isCompact ? Math.min(compactTouchTargetSize, blockSize) : 0;
+    const boardInset = touchTargetSize / 2;
+
+    // モバイルでは線の厚みを間隔とそろえ、ブロックとの重なりや隙間を防ぎます。
+    const barThickness = isCompact
+        ? compactMargin
+        : Math.min(desktopBarThickness, Math.max(14, Math.round(blockSize * 0.12)));
+
+    return { blockSize, barThickness, margin, boardInset, touchTargetSize, isCompact };
+}
+
 function drawBoard() {
-    $("#blockSpace").css({
-        width: (blockSize + margin) * gridRows + margin,
-        height: (blockSize + margin) * gridCols + margin,
-        top: "50%",
+    const {
+        blockSize,
+        barThickness,
+        margin,
+        boardInset,
+        touchTargetSize,
+        isCompact,
+    } = getBoardMetrics();
+    const blockSpace = $("#blockSpace");
+    const boardWidth = (blockSize + margin) * gridRows + margin + boardInset * 2;
+    const boardHeight = (blockSize + margin) * gridCols + margin + boardInset * 2;
+    const instructions = document.getElementById("gameInstructions");
+    const instructionsBottom = instructions.offsetTop + instructions.offsetHeight;
+    const compactBoardTop = instructionsBottom + 24;
+
+    // 小さい画面では説明文の直下に盤面を置き、縦方向の大きな空白を作りません。
+    // PCでは従来どおりゲーム領域の中央に配置します。
+    $("#gameMainWindow").css(
+        "min-height",
+        isCompact ? `${compactBoardTop + boardHeight + 24}px` : "",
+    );
+
+    // 画面回転・リサイズ時は前の寸法の要素を捨て、同じ盤面を新しい寸法で描き直します。
+    blockSpace.empty().css({
+        width: boardWidth,
+        height: boardHeight,
+        top: isCompact ? compactBoardTop : "50%",
         left: "50%",
-        transform: "translate(-50%, -50%)",
+        transform: isCompact ? "translateX(-50%)" : "translate(-50%, -50%)",
     });
+    // CSS側の透明なヒット領域にも、現在の画面に合わせた寸法を渡します。
+    blockSpace[0].style.setProperty("--line-hit-target-size", `${touchTargetSize}px`);
 
     for (let row = 0; row < gridCols; row += 1) {
         for (let col = 0; col < gridRows; col += 1) {
             const block = $('<div class="block colorNotSelected"></div>');
             block.css({
                 position: "absolute",
-                top: row * (blockSize + margin) + margin,
-                left: col * (blockSize + margin) + margin,
+                top: row * (blockSize + margin) + margin + boardInset,
+                left: col * (blockSize + margin) + margin + boardInset,
                 width: blockSize,
                 height: blockSize,
                 border: "1px solid black",
             });
-            $("#blockSpace").append(block);
+            blockSpace.append(block);
         }
     }
 
@@ -461,12 +519,12 @@ function drawBoard() {
             const index = row * gridRows + col;
             const bar = $('<div class="barHorizontal colorNotSelected"></div>');
             bar.attr("data-index", index).css({
-                top: row * (blockSize + margin),
-                left: col * (blockSize + margin) + margin,
+                top: row * (blockSize + margin) + boardInset,
+                left: col * (blockSize + margin) + margin + boardInset,
                 width: blockSize,
-                height: barHThick,
+                height: barThickness,
             });
-            $("#blockSpace").append(bar);
+            blockSpace.append(bar);
         }
     }
 
@@ -475,17 +533,27 @@ function drawBoard() {
             const index = row * (gridRows + 1) + col;
             const bar = $('<div class="barVertical colorNotSelected"></div>');
             bar.attr("data-index", index).css({
-                top: row * (blockSize + margin) + margin,
-                left: col * (blockSize + margin),
-                width: barVThick,
+                top: row * (blockSize + margin) + margin + boardInset,
+                left: col * (blockSize + margin) + boardInset,
+                width: barThickness,
                 height: blockSize,
             });
-            $("#blockSpace").append(bar);
+            blockSpace.append(bar);
         }
     }
+
+    // DOMを作り直した後、Firestoreから受け取った盤面状態を色に反映します。
+    renderRoomState();
 }
 
 drawBoard();
+
+// 端末の回転やウィンドウ幅変更にも追従し、連続するresizeイベントはまとめて再描画します。
+let boardResizeTimer = 0;
+window.addEventListener("resize", () => {
+    window.clearTimeout(boardResizeTimer);
+    boardResizeTimer = window.setTimeout(drawBoard, 100);
+});
 
 // 既存の盤面UIを保ちつつ、線の選択をルームトランザクションへ接続します。
 $("#blockSpace").on("click", ".barHorizontal", function () {

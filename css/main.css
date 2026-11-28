@@ -115,6 +115,10 @@ button:disabled {
     font-size: 1rem;
 }
 
+.gameInstructions {
+    display: flow-root;
+}
+
 .gameHint {
     font-size: 0.9rem;
 }
@@ -240,7 +244,44 @@ button:disabled {
     }
 
     .gameMainWindow {
-        min-height: 780px;
+        /* 盤面の必要高さはJSで計算し、モバイルで画面を不必要に伸ばしません。 */
+        min-height: 0;
         margin-top: 12px;
+    }
+
+    /* 線そのものは細く保ち、親要素の外へ44pxの透明なタップ領域を広げます。 */
+    .barHorizontal,
+    .barVertical {
+        touch-action: manipulation;
+    }
+
+    .barHorizontal::before {
+        top: 50%;
+        right: auto;
+        left: 50%;
+        width: min(var(--line-hit-target-size, 44px), 100%);
+        height: var(--line-hit-target-size, 44px);
+        transform: translate(-50%, -50%);
+        border: 0;
+        background: transparent;
+        z-index: 2;
+    }
+
+    .barVertical::before {
+        top: 50%;
+        bottom: auto;
+        left: 50%;
+        width: var(--line-hit-target-size, 44px);
+        height: min(var(--line-hit-target-size, 44px), 100%);
+        transform: translate(-50%, -50%);
+        border: 0;
+        background: transparent;
+        z-index: 2;
+    }
+
+    /* モバイルでは装飾用の端点矢印を外し、透明ヒット領域を重ねます。 */
+    .barHorizontal::after,
+    .barVertical::after {
+        display: none;
     }
 }

@@ -60,9 +60,11 @@
             </section>
 
             <section id="gameMainWindow" class="gameMainWindow" aria-label="ドットアンドボックス">
-                <p>遊び方：交互に線を引き、正方形を完成させたプレイヤーに得点が入ります。</p>
-                <p>正方形を完成させた場合は、続けて線を引けます。</p>
-                <p class="gameHint">ルーム作成後、表示されたURLを相手に共有してください。</p>
+                <div id="gameInstructions" class="gameInstructions">
+                    <p>遊び方：交互に線を引き、正方形を完成させたプレイヤーに得点が入ります。</p>
+                    <p>正方形を完成させた場合は、続けて線を引けます。</p>
+                    <p class="gameHint">ルーム作成後、表示されたURLを相手に共有してください。</p>
+                </div>
                 <div id="blockSpace" class="blockSpace"></div>
                 <div id="popupWindow" role="dialog" aria-live="polite" aria-modal="true">
                     <p>ゲーム終了！</p>
