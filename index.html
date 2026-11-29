@@ -30,10 +30,14 @@
                     </div>
                     <button id="createRoomButton" type="button" hidden>対戦ルームを作成</button>
                 </div>
+                <div class="roomRecovery">
+                    <button id="retryRoomButton" type="button" hidden>接続を再試行</button>
+                </div>
                 <div id="roomShare" class="roomShare" hidden>
                     <label for="roomLink">共有URL</label>
                     <input id="roomLink" type="url" readonly>
                     <button id="copyRoomLinkButton" type="button">URLをコピー</button>
+                    <p id="shareStatus" class="shareStatus" role="status" aria-live="polite"></p>
                 </div>
             </section>
 
