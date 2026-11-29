@@ -40,9 +40,15 @@ body {
 .roomActions,
 .roomShare {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+}
+
+.roomRecovery {
+    display: flex;
+    gap: 8px;
 }
 
 .roomStatus,
@@ -53,6 +59,20 @@ body {
 .roomStatus[data-state="error"] {
     color: #a40000;
     font-weight: bold;
+}
+
+.shareStatus {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+.shareStatus[data-state="error"] {
+    color: #a40000;
+}
+
+.shareStatus[data-state="success"] {
+    color: #176b2c;
 }
 
 .roomShare input {
@@ -133,6 +153,23 @@ button:disabled {
 .block {
     position: absolute;
     border: solid 1px black;
+}
+
+.barHorizontal,
+.barVertical {
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: initial;
+}
+
+.barHorizontal:focus-visible,
+.barVertical:focus-visible {
+    z-index: 3;
+    outline: 3px solid #075fcc;
+    outline-offset: 3px;
 }
 
 .barHorizontal::before,

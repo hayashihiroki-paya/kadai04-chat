@@ -49,6 +49,7 @@ let roomId = new URLSearchParams(window.location.search).get("room")?.trim() ?? 
 let roomState = null;
 let roomUnsubscribe = null;
 let isRoomBusy = false;
+let retryOperation = "startup";
 
 function createEmptyBoard() {
     return {
@@ -78,9 +79,36 @@ function setRoomStatus(message, state = "info") {
     $("#roomStatus").text(message).attr("data-state", state);
 }
 
+function setRoomRecovery({ retry = false, createRoom = false } = {}) {
+    $("#retryRoomButton").prop("hidden", !retry);
+    $("#createRoomButton")
+        .prop("hidden", !createRoom)
+        .text(roomId ? "新しいルームを作成" : "対戦ルームを作成");
+}
+
 function errorMessage(error) {
     console.error(error);
     return error instanceof Error ? error.message : "処理に失敗しました。";
+}
+
+function showRoomError(error, operation = "join") {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("URL") || message.includes("不正")) {
+        setRoomStatus("共有URLのルーム情報が正しくありません。URLを確認するか、新しいルームを作成してください。", "error");
+        setRoomRecovery({ createRoom: Boolean(currentUid) });
+    } else if (message.includes("満員")) {
+        setRoomStatus("このルームは満員です。新しいルームを作成して相手に共有してください。", "error");
+        setRoomRecovery({ createRoom: true });
+    } else if (message.includes("見つかりません")) {
+        setRoomStatus("ルームが見つかりません。URLを確認するか、新しいルームを作成してください。", "error");
+        retryOperation = operation;
+        setRoomRecovery({ retry: true, createRoom: true });
+    } else {
+        setRoomStatus("接続に失敗しました。通信状態を確認して再試行してください。", "error");
+        retryOperation = operation;
+        setRoomRecovery({ retry: true, createRoom: Boolean(currentUid) });
+    }
+    errorMessage(error);
 }
 
 function roomReference(id = roomId) {
@@ -104,8 +132,8 @@ function playerLabel(index, players = roomState?.players ?? []) {
     }
 
     const role = index === 0 ? "先手" : "後手";
-    const self = playerUid === currentUid ? "（あなた）" : "";
-    return `${role}${self} · ${playerUid.slice(0, 8)}`;
+    const identity = !currentUid ? "" : playerUid === currentUid ? "（あなた）" : "（相手）";
+    return `${role}${identity}`;
 }
 
 function playerColorClass(playerUid) {
@@ -139,6 +167,57 @@ function canPlay() {
     );
 }
 
+function linePositionLabel(axis, index) {
+    if (axis === "horizontal") {
+        const row = Math.floor(index / gridRows) + 1;
+        const col = (index % gridRows) + 1;
+        return `横線、上から${row}本目、左から${col}本目`;
+    }
+
+    const row = Math.floor(index / (gridRows + 1)) + 1;
+    const col = (index % (gridRows + 1)) + 1;
+    return `縦線、上から${row}行目、左から${col}本目`;
+}
+
+function lineUnavailableReason(owner) {
+    if (owner) {
+        const ownerIndex = roomState?.players.indexOf(owner) ?? -1;
+        return ownerIndex >= 0 ? `選択済み、${ownerIndex === 0 ? "先手" : "後手"}の線` : "選択済み";
+    }
+    if (isRoomBusy) {
+        return "操作を処理中";
+    }
+    if (!roomState || !currentUid) {
+        return "ルームに接続すると選択できます";
+    }
+    if (roomState.players.length < 2) {
+        return "対戦相手の参加待ち";
+    }
+    if (!roomState.players.includes(currentUid)) {
+        return "このルームの参加者ではありません";
+    }
+    if (roomState.gameFinished) {
+        return "ゲーム終了";
+    }
+    if (roomState.currentTurn !== currentUid) {
+        return "相手の番";
+    }
+    return "選択できます";
+}
+
+function updateLineControl(element, axis, index, owner) {
+    const unavailableReason = lineUnavailableReason(owner);
+    const unavailable = Boolean(owner) || !canPlay();
+    const position = linePositionLabel(axis, index);
+    const stateLabel = unavailable ? unavailableReason : "未選択、選択できます";
+
+    $(element)
+        .attr("aria-label", `${position}、${stateLabel}`)
+        .attr("aria-pressed", String(Boolean(owner)))
+        .attr("aria-disabled", String(unavailable))
+        .toggleClass("isDisabled", unavailable);
+}
+
 function renderRoomState() {
     const state = roomState;
     const players = state?.players ?? [];
@@ -156,11 +235,11 @@ function renderRoomState() {
     });
     $(".barHorizontal").each(function (index) {
         setOwnedColor(this, board.horizontal[index]);
-        $(this).toggleClass("isDisabled", !canPlay() || Boolean(board.horizontal[index]));
+        updateLineControl(this, "horizontal", index, board.horizontal[index]);
     });
     $(".barVertical").each(function (index) {
         setOwnedColor(this, board.vertical[index]);
-        $(this).toggleClass("isDisabled", !canPlay() || Boolean(board.vertical[index]));
+        updateLineControl(this, "vertical", index, board.vertical[index]);
     });
 
     if (!state) {
@@ -168,6 +247,8 @@ function renderRoomState() {
         $("#popupWindow").hide();
         return;
     }
+
+    setRoomRecovery();
 
     const currentTurnIndex = players.indexOf(state.currentTurn);
     $(".currentPlayerName").text(
@@ -179,7 +260,7 @@ function renderRoomState() {
     } else if (state.gameFinished) {
         setRoomStatus("ゲーム終了。リセットすると同じルームでもう一度遊べます。");
     } else {
-        setRoomStatus(canPlay() ? "あなたの番です。線を選んでください。" : "対戦中です。相手の番です。");
+        setRoomStatus(canPlay() ? "対戦開始。あなたの番です。" : "対戦中です。相手の番です。");
     }
 
     if (state.gameFinished) {
@@ -201,7 +282,7 @@ function subscribeToRoom() {
         (snapshot) => {
             if (!snapshot.exists()) {
                 roomState = null;
-                setRoomStatus("指定されたルームが見つかりません。", "error");
+                showRoomError(new Error("ルームが見つかりません。"), "join");
                 renderRoomState();
                 return;
             }
@@ -220,7 +301,7 @@ function subscribeToRoom() {
             renderRoomState();
         },
         (error) => {
-            setRoomStatus(`ルームの同期に失敗しました: ${error.message}`, "error");
+            showRoomError(error, "join");
         },
     );
 }
@@ -261,6 +342,7 @@ async function createRoom() {
     setRoomStatus("ルームを作成しています。");
     renderRoomState();
 
+    let createError = null;
     try {
         // URL共有用のルームIDを暗号学的乱数UUIDで作成します。
         const newRoomId = crypto.randomUUID();
@@ -278,11 +360,14 @@ async function createRoom() {
         updateRoomUrl(newRoomId);
         subscribeToRoom();
     } catch (error) {
-        setRoomStatus(`ルームを作成できませんでした: ${errorMessage(error)}`, "error");
+        createError = error;
     } finally {
         isRoomBusy = false;
         $("#createRoomButton").prop("disabled", false);
         renderRoomState();
+        if (createError) {
+            showRoomError(createError, "create");
+        }
     }
 }
 
@@ -517,7 +602,7 @@ function drawBoard() {
     for (let row = 0; row < gridCols + 1; row += 1) {
         for (let col = 0; col < gridRows; col += 1) {
             const index = row * gridRows + col;
-            const bar = $('<div class="barHorizontal colorNotSelected"></div>');
+            const bar = $('<button type="button" class="barHorizontal colorNotSelected" aria-pressed="false" aria-disabled="true"></button>');
             bar.attr("data-index", index).css({
                 top: row * (blockSize + margin) + boardInset,
                 left: col * (blockSize + margin) + margin + boardInset,
@@ -531,7 +616,7 @@ function drawBoard() {
     for (let row = 0; row < gridCols; row += 1) {
         for (let col = 0; col < gridRows + 1; col += 1) {
             const index = row * (gridRows + 1) + col;
-            const bar = $('<div class="barVertical colorNotSelected"></div>');
+            const bar = $('<button type="button" class="barVertical colorNotSelected" aria-pressed="false" aria-disabled="true"></button>');
             bar.attr("data-index", index).css({
                 top: row * (blockSize + margin) + margin + boardInset,
                 left: col * (blockSize + margin) + boardInset,
@@ -557,9 +642,15 @@ window.addEventListener("resize", () => {
 
 // 既存の盤面UIを保ちつつ、線の選択をルームトランザクションへ接続します。
 $("#blockSpace").on("click", ".barHorizontal", function () {
+    if ($(this).attr("aria-disabled") === "true") {
+        return;
+    }
     void playLine("horizontal", Number($(this).attr("data-index")));
 });
 $("#blockSpace").on("click", ".barVertical", function () {
+    if ($(this).attr("aria-disabled") === "true") {
+        return;
+    }
     void playLine("vertical", Number($(this).attr("data-index")));
 });
 $("#createRoomButton").on("click", () => {
@@ -571,9 +662,12 @@ $("#resetButton").on("click", () => {
 $("#copyRoomLinkButton").on("click", async () => {
     try {
         await navigator.clipboard.writeText($("#roomLink").val());
-        setRoomStatus("共有URLをコピーしました。");
+        $("#shareStatus").text("共有URLをコピーしました。").attr("data-state", "success");
     } catch (error) {
-        setRoomStatus(`URLをコピーできませんでした: ${errorMessage(error)}`, "error");
+        errorMessage(error);
+        $("#shareStatus")
+            .text("URLをコピーできませんでした。URL欄を選択して手動でコピーしてください。")
+            .attr("data-state", "error");
     }
 });
 $("#playAgainButton").on("click", () => {
@@ -586,7 +680,7 @@ async function startApp() {
         // 起動時に匿名認証し、作成・参加・手番判定に使うUIDを取得します。
         const credential = await signInAnonymously(auth);
         currentUid = credential.user.uid;
-        $("#authStatus").text(`匿名認証済み · UID ${currentUid.slice(0, 8)}`);
+        $("#authStatus").text("匿名認証済み");
 
         if (roomId) {
             if (roomId.includes("/")) {
@@ -595,18 +689,39 @@ async function startApp() {
             setRoomStatus("ルームに参加しています。");
             await joinRoom(roomId);
         } else {
-            $("#createRoomButton").prop("hidden", false);
+            setRoomRecovery({ createRoom: true });
             setRoomStatus("新しいルームを作成するか、共有されたルームURLを開いてください。");
             renderRoomState();
         }
     } catch (error) {
-        setRoomStatus(errorMessage(error), "error");
-        $("#authStatus").text("認証またはルーム参加に失敗しました。");
-        if (currentUid && !roomState) {
-            $("#createRoomButton").prop("hidden", false);
-        }
+        $("#authStatus").text(currentUid ? "匿名認証済み" : "匿名認証に失敗しました");
+        showRoomError(error, "startup");
     }
 }
+
+async function retryRoomConnection() {
+    $("#retryRoomButton").prop("disabled", true);
+    try {
+        if (retryOperation === "create") {
+            await createRoom();
+        } else if (retryOperation === "startup" && !currentUid) {
+            await startApp();
+        } else if (roomId) {
+            setRoomStatus("ルームに再接続しています。");
+            await joinRoom(roomId);
+        } else {
+            await startApp();
+        }
+    } catch (error) {
+        showRoomError(error, retryOperation);
+    } finally {
+        $("#retryRoomButton").prop("disabled", false);
+    }
+}
+
+$("#retryRoomButton").on("click", () => {
+    void retryRoomConnection();
+});
 
 renderRoomState();
 void startApp();
